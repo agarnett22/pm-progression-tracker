@@ -1,7 +1,3 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-
 const firebaseConfig={
   apiKey:"AIzaSyAVsNpF0jf7nwMtVPf2orwdVeH-GJELUUk",
   authDomain:"pm-progression-tracker.firebaseapp.com",
@@ -11,9 +7,8 @@ const firebaseConfig={
   appId:"1:747452747308:web:a6e6a94de79703ce24cb89",
   measurementId:"G-1QHTRXPLZW"
 };
-const firebaseApp=initializeApp(firebaseConfig);
-const auth=getAuth(firebaseApp);
-const db=getFirestore(firebaseApp);
+let firebaseReady=false,auth,db,GoogleAuthProvider,signInWithPopup,firebaseSignOut;
+let doc,getDoc,setDoc,serverTimestamp;
 
 const LEVELS=[
  {k:"APM",name:"Associate PM",tag:"Learns the craft with support",sl:3,sn:"Apply"},
@@ -238,7 +233,7 @@ function setCloudStatus(message){$("cloudStatus").textContent=message;}
 function renderAccountControls(){
   const signedIn=!!currentUser;
   $("btnSignIn").hidden=signedIn;
-  $("btnSignIn").disabled=authBusy;
+  $("btnSignIn").disabled=!firebaseReady||authBusy;
   $("accountInfo").hidden=!signedIn;
   if(!signedIn){$("cloudNotice").hidden=true;return;}
   $("accountName").textContent=currentUser.displayName||currentUser.email||"Signed in";
@@ -371,6 +366,7 @@ async function saveAccountAssessment(){
   }
 }
 async function beginGoogleSignIn(){
+  if(!firebaseReady)return;
   authBusy=true;renderAccountControls();
   try{await signInWithPopup(auth,new GoogleAuthProvider());}
   catch(error){setCloudStatus("Google sign-in failed: "+firebaseErrorMessage(error));}
@@ -379,7 +375,7 @@ async function beginGoogleSignIn(){
 async function signOutAccount(){
   if(!currentUser)return;
   authBusy=true;renderAccountControls();
-  try{await signOut(auth);}
+  try{await firebaseSignOut(auth);}
   catch(error){setCloudStatus("Couldn't sign out: "+firebaseErrorMessage(error));}
   finally{authBusy=false;renderAccountControls();}
 }
@@ -455,10 +451,13 @@ $("btnExample").addEventListener("click",()=>{
 
 $("keyGrid").innerHTML=Object.entries(SFIA_SKILLS).map(([k,v])=>`<div><span class="sf">${k}</span><span>${v}</span></div>`).join("")+["Knowledge","Complexity","Influence","Communication","Collaboration","Decision-making","Planning","Leadership","Learning and development","Improvement mindset","Digital mindset","Security, privacy and ethics"].map(a=>`<div><span class="sf attr">${a}</span><span>Generic attribute</span></div>`).join("");
 render();
+setCloudStatus("Connecting to Firebase…");
+renderAccountControls();
 let observedUid=null;
-onAuthStateChanged(auth,user=>{
+function handleAuthStateChange(user){
+  firebaseReady=true;
   const nextUid=user?.uid||null;
-  if(nextUid===observedUid){currentUser=user;renderAccountControls();return;}
+  if(nextUid===observedUid){currentUser=user;if(!user)setCloudStatus("");renderAccountControls();return;}
   observedUid=nextUid;
   const previousSource=activeSource;
   authEpoch++;const token=authEpoch;
@@ -473,4 +472,26 @@ onAuthStateChanged(auth,user=>{
   activeSource="guest";
   renderAccountControls();
   void loadAccountAssessment(user,token,guestSaved);
-});
+}
+async function initializeFirebase(){
+  try{
+    const [appSdk,authSdk,firestoreSdk]=await Promise.all([
+      import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js"),
+      import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js")
+    ]);
+    const firebaseApp=appSdk.initializeApp(firebaseConfig);
+    auth=authSdk.getAuth(firebaseApp);
+    GoogleAuthProvider=authSdk.GoogleAuthProvider;
+    signInWithPopup=authSdk.signInWithPopup;
+    firebaseSignOut=authSdk.signOut;
+    db=firestoreSdk.getFirestore(firebaseApp);
+    doc=firestoreSdk.doc;getDoc=firestoreSdk.getDoc;setDoc=firestoreSdk.setDoc;serverTimestamp=firestoreSdk.serverTimestamp;
+    setCloudStatus("Checking sign-in session…");
+    authSdk.onAuthStateChanged(auth,handleAuthStateChange);
+  }catch(error){
+    setCloudStatus("Firebase services couldn't be loaded: "+firebaseErrorMessage(error));
+    renderAccountControls();
+  }
+}
+void initializeFirebase();
