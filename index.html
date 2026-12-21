@@ -19,6 +19,17 @@
     </div>
   </header>
 
+  <section class="account" aria-label="Cloud account">
+    <button class="btn" id="btnSignIn" type="button">Sign in with Google</button>
+    <div id="accountInfo" hidden>
+      <span id="accountName"></span>
+      <button class="btn" id="btnSignOut" type="button">Sign out</button>
+      <button class="btn primary" id="btnCloudSave" type="button" disabled>Save to account</button>
+    </div>
+    <p id="cloudStatus" role="status" aria-live="polite"></p>
+    <p id="cloudNotice" hidden></p>
+  </section>
+
   <div class="banner" id="exampleBanner" hidden>You're looking at example answers. Select Reset answers to start your own assessment.</div>
 
   <section class="summary" aria-label="Your self-assessment">
@@ -52,10 +63,10 @@
     <p>Mappings are indicative and meant to guide conversations. Check them against your organisation's own SFIA profiles. Source: <a href="https://sfia-online.org/en/sfia-9" target="_blank" rel="noopener">SFIA 9, SFIA Foundation</a>.</p>
   </details>
 
-  <footer>A draft framework for reflection and 1:1 conversations, not a promotion decision. An indicative level needs at least 80% of that level's statements and of every level below it. Every competency has two statements per level, so each one carries the same weight. Answers and evidence are saved in this browser only.</footer>
+  <footer>A draft framework for reflection and 1:1 conversations, not a promotion decision. An indicative level needs at least 80% of that level's statements and of every level below it. Every competency has two statements per level, so each one carries the same weight. While signed out, answers and evidence are saved in this browser. Saving to an account is always manual.</footer>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="./script.js"></script>
+<script type="module" src="./script.js"></script>
 
 </body></html>

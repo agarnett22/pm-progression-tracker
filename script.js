@@ -1,3 +1,20 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const firebaseConfig={
+  apiKey:"AIzaSyAVsNpF0jf7nwMtVPf2orwdVeH-GJELUUk",
+  authDomain:"pm-progression-tracker.firebaseapp.com",
+  projectId:"pm-progression-tracker",
+  storageBucket:"pm-progression-tracker.firebasestorage.app",
+  messagingSenderId:"747452747308",
+  appId:"1:747452747308:web:a6e6a94de79703ce24cb89",
+  measurementId:"G-1QHTRXPLZW"
+};
+const firebaseApp=initializeApp(firebaseConfig);
+const auth=getAuth(firebaseApp);
+const db=getFirestore(firebaseApp);
+
 const LEVELS=[
  {k:"APM",name:"Associate PM",tag:"Learns the craft with support",sl:3,sn:"Apply"},
  {k:"PM",name:"Product Manager",tag:"Owns a product area",sl:4,sn:"Enable"},
@@ -86,8 +103,26 @@ const KEY="pm-progression-checker-v1";
 
 let S={checked:{},obj:{},ev:{},cur:0,view:"assess",example:false};
 try{const raw=localStorage.getItem(KEY); if(raw) S=Object.assign(S,JSON.parse(raw));}catch(e){}
-let saveT;
-function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}},150);}
+let activeSource="guest",currentUser=null,authEpoch=0,editVersion=0,saveT,guestWriteEpoch=0;
+const assessmentSignature=state=>JSON.stringify({checked:state.checked||{},obj:state.obj||{},ev:state.ev||{},example:!!state.example});
+let lastAssessmentSignature=assessmentSignature(S);
+function save(){
+  const signature=assessmentSignature(S);
+  if(signature!==lastAssessmentSignature){
+    editVersion++;lastAssessmentSignature=signature;
+    if(activeSource==="account"){
+      setCloudStatus(S.example?"Example answers can't be saved to an account. Reset them before saving your own work.":"You have changes that are not saved to your account.");
+    }
+    if(currentUser)renderAccountControls();
+  }
+  if(activeSource!=="guest")return;
+  clearTimeout(saveT);
+  const snapshot=JSON.stringify(S),writeEpoch=guestWriteEpoch;
+  saveT=setTimeout(()=>{
+    if(writeEpoch!==guestWriteEpoch)return;
+    try{localStorage.setItem(KEY,snapshot);}catch(e){setCloudStatus("Browser storage could not save your guest assessment. Check available storage space.");}
+  },150);
+}
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
@@ -197,6 +232,157 @@ function summaryText(){
 
 let toastT;
 function toast(msg){const el=$("toast");el.textContent=msg;el.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove("show"),2200);}
+let cloudExists=false,cloudKnown=false,cloudLoading=false,cloudSaving=false,authBusy=false;
+const emptyAssessment=()=>({checked:{},obj:{},ev:{},cur:0,view:"assess",example:false});
+function setCloudStatus(message){$("cloudStatus").textContent=message;}
+function renderAccountControls(){
+  const signedIn=!!currentUser;
+  $("btnSignIn").hidden=signedIn;
+  $("btnSignIn").disabled=authBusy;
+  $("accountInfo").hidden=!signedIn;
+  if(!signedIn){$("cloudNotice").hidden=true;return;}
+  $("accountName").textContent=currentUser.displayName||currentUser.email||"Signed in";
+  $("btnSignOut").disabled=authBusy;
+  $("btnCloudSave").disabled=cloudLoading||cloudSaving||S.example;
+  $("btnCloudSave").textContent=cloudSaving?"Saving…":"Save to account";
+  const notice=$("cloudNotice");
+  if(cloudExists&&activeSource==="guest"){
+    notice.textContent="An account assessment already exists. Saving your browser assessment will replace it.";
+    notice.hidden=false;
+  }else if(!cloudExists&&activeSource==="guest"&&!cloudLoading){
+    notice.textContent="No account assessment was found. Your browser assessment has not been uploaded; save it only when you're ready.";
+    notice.hidden=false;
+  }else notice.hidden=true;
+}
+function readGuestAssessment(){
+  const raw=localStorage.getItem(KEY);
+  return raw?Object.assign(emptyAssessment(),JSON.parse(raw)):emptyAssessment();
+}
+function assessmentHasContent(state){
+  return Object.keys(state.checked||{}).length>0||Object.keys(state.obj||{}).length>0||Object.keys(state.ev||{}).some(k=>String(state.ev[k]||"").trim());
+}
+function persistGuestAssessment(){
+  clearTimeout(saveT);guestWriteEpoch++;
+  try{localStorage.setItem(KEY,JSON.stringify(S));return true;}
+  catch(error){setCloudStatus("Your browser assessment could not be saved locally. Check available storage space.");return false;}
+}
+function restoreGuestAssessment(){
+  activeSource="guest";
+  try{S=readGuestAssessment();lastAssessmentSignature=assessmentSignature(S);render();return true;}
+  catch(error){S=emptyAssessment();lastAssessmentSignature=assessmentSignature(S);render();setCloudStatus("Your browser assessment could not be read: "+error.message);return false;}
+}
+function firebaseErrorMessage(error){
+  const code=error?.code||"";
+  const message=typeof error?.message==="string"&&error.message?error.message:String(error||"No error message provided.");
+  const details=`Firebase error ${code||"(no code)"}: ${message}`;
+  if(code==="auth/unauthorized-domain")return `This site is not authorized for Google sign-in. Add its hostname to Firebase Authentication's authorized domains. ${details}`;
+  if(code==="auth/popup-blocked")return `The sign-in popup was blocked. Allow popups for this site and try again. ${details}`;
+  if(code==="auth/popup-closed-by-user")return `The sign-in popup was closed before sign-in finished. ${details}`;
+  if(code==="auth/network-request-failed"||code==="unavailable")return `A network problem stopped the request. Check your connection and try again. ${details}`;
+  if(code==="permission-denied"||code==="firestore/permission-denied")return `Firestore denied access. Check that the published rules let this signed-in user access only their own progress document. ${details}`;
+  return details;
+}
+const allowedStatementIds=new Set(COMPS.flatMap(comp=>LEVELS.flatMap((_,li)=>[0,1].map(si=>sid(comp.c,li,si)))));
+function storedMap(value,kind){
+  if(!value||typeof value!=="object"||Array.isArray(value))throw new Error(`The account assessment has invalid ${kind} data.`);
+  const result={};
+  for(const [id,item] of Object.entries(value)){
+    if(!allowedStatementIds.has(id))continue;
+    if(kind==="evidence"){if(typeof item!=="string")throw new Error("The account assessment has invalid evidence data.");if(item)result[id]=item;}
+    else if(item===true)result[id]=true;
+  }
+  return result;
+}
+function assessmentFromCloud(data){
+  if(!data||typeof data!=="object"||data.schemaVersion!==1)throw new Error("This account assessment uses an unsupported data version.");
+  return {checked:storedMap(data.answers,"answers"),ev:storedMap(data.evidence,"evidence"),obj:storedMap(data.objectives,"objectives"),cur:0,view:"assess",example:false};
+}
+async function loadAccountAssessment(user,token,guestSaved){
+  cloudLoading=true;cloudKnown=false;cloudExists=false;setCloudStatus("Loading your account assessment…");renderAccountControls();
+  const startingVersion=editVersion;
+  let cloudReadCompleted=false;
+  try{
+    const snapshot=await getDoc(doc(db,"users",user.uid,"progress","current"));
+    cloudReadCompleted=true;
+    if(token!==authEpoch||currentUser?.uid!==user.uid)return;
+    cloudKnown=true;cloudExists=snapshot.exists();
+    if(!cloudExists){
+      activeSource="guest";
+      setCloudStatus(guestSaved
+        ?"No account assessment exists yet. Your current browser assessment has not been uploaded."
+        :"No account assessment exists yet, and your browser copy could not be backed up locally. Keep this tab open until you save it to your account.");
+      return;
+    }
+    if(activeSource==="guest"&&assessmentHasContent(S)){
+      const changedDuringLoad=editVersion!==startingVersion;
+      const message=changedDuringLoad
+        ?`Your browser assessment changed while account data was loading. Replace those unsaved changes with the account assessment? ${guestSaved?"Your browser copy will remain saved locally.":"Your browser copy could not be backed up locally."}`
+        :`An account assessment was found. Replace the assessment currently shown with the account copy? ${guestSaved?"Your browser copy will remain saved locally.":"Your browser copy could not be backed up locally."}`;
+      if(!window.confirm(message)){
+        setCloudStatus("The account assessment was not loaded. Your browser assessment remains active; saving it will replace the account copy.");
+        return;
+      }
+    }
+    S=assessmentFromCloud(snapshot.data());activeSource="account";
+    lastAssessmentSignature=assessmentSignature(S);
+    render();setCloudStatus("Account assessment loaded.");
+  }catch(error){
+    if(token!==authEpoch||currentUser?.uid!==user.uid)return;
+    cloudKnown=cloudReadCompleted;cloudExists=cloudReadCompleted;activeSource="guest";
+    setCloudStatus("Couldn't load your account assessment: "+firebaseErrorMessage(error));
+  }finally{
+    if(token===authEpoch&&currentUser?.uid===user.uid){cloudLoading=false;renderAccountControls();}
+  }
+}
+async function saveAccountAssessment(){
+  if(!currentUser||cloudSaving||cloudLoading)return;
+  if(S.example){setCloudStatus("Example answers can't be saved to an account. Reset them before saving your own work.");return;}
+  if(cloudExists&&activeSource==="guest"&&!window.confirm("This will replace the existing account assessment with the browser assessment currently shown. Continue?"))return;
+  if(!cloudKnown&&!window.confirm("The existing account assessment could not be checked. Saving may replace its contents. Continue?"))return;
+  const user=currentUser,token=authEpoch,versionAtSave=editVersion;
+  const payload={
+    schemaVersion:1,
+    answers:{...S.checked},
+    evidence:{...S.ev},
+    objectives:{...S.obj},
+    updatedAt:serverTimestamp()
+  };
+  cloudSaving=true;setCloudStatus("Saving your assessment…");renderAccountControls();
+  try{
+    if(cloudKnown&&!cloudExists){
+      const latest=await getDoc(doc(db,"users",user.uid,"progress","current"));
+      if(token!==authEpoch||currentUser?.uid!==user.uid)return;
+      if(latest.exists()){
+        cloudExists=true;
+        if(!window.confirm("An account assessment was created since sign-in. Replace it with the browser assessment currently shown?")){
+          setCloudStatus("Save cancelled. Your changes remain on screen.");
+          return;
+        }
+      }
+    }
+    await setDoc(doc(db,"users",user.uid,"progress","current"),payload);
+    if(token!==authEpoch||currentUser?.uid!==user.uid)return;
+    cloudExists=true;cloudKnown=true;activeSource="account";
+    setCloudStatus(editVersion===versionAtSave?"Assessment saved to your account.":"An earlier version was saved; your newer changes are not saved yet.");
+  }catch(error){
+    if(token===authEpoch&&currentUser?.uid===user.uid)setCloudStatus("Couldn't save your assessment. Your edits are still on screen. "+firebaseErrorMessage(error));
+  }finally{
+    if(token===authEpoch&&currentUser?.uid===user.uid){cloudSaving=false;renderAccountControls();}
+  }
+}
+async function beginGoogleSignIn(){
+  authBusy=true;renderAccountControls();
+  try{await signInWithPopup(auth,new GoogleAuthProvider());}
+  catch(error){setCloudStatus("Google sign-in failed: "+firebaseErrorMessage(error));}
+  finally{authBusy=false;renderAccountControls();}
+}
+async function signOutAccount(){
+  if(!currentUser)return;
+  authBusy=true;renderAccountControls();
+  try{await signOut(auth);}
+  catch(error){setCloudStatus("Couldn't sign out: "+firebaseErrorMessage(error));}
+  finally{authBusy=false;renderAccountControls();}
+}
 async function copySummary(){
   const txt=summaryText();
   try{await navigator.clipboard.writeText(txt);toast("Summary copied");}
@@ -238,6 +424,9 @@ $("panel").addEventListener("click",e=>{
   if(e.target.id==="btnCopy2")copySummary();
 });
 $("btnCopy").addEventListener("click",copySummary);
+$("btnSignIn").addEventListener("click",beginGoogleSignIn);
+$("btnSignOut").addEventListener("click",signOutAccount);
+$("btnCloudSave").addEventListener("click",saveAccountAssessment);
 
 let armed=false,armT;
 $("btnReset").addEventListener("click",()=>{
@@ -266,3 +455,22 @@ $("btnExample").addEventListener("click",()=>{
 
 $("keyGrid").innerHTML=Object.entries(SFIA_SKILLS).map(([k,v])=>`<div><span class="sf">${k}</span><span>${v}</span></div>`).join("")+["Knowledge","Complexity","Influence","Communication","Collaboration","Decision-making","Planning","Leadership","Learning and development","Improvement mindset","Digital mindset","Security, privacy and ethics"].map(a=>`<div><span class="sf attr">${a}</span><span>Generic attribute</span></div>`).join("");
 render();
+let observedUid=null;
+onAuthStateChanged(auth,user=>{
+  const nextUid=user?.uid||null;
+  if(nextUid===observedUid){currentUser=user;renderAccountControls();return;}
+  observedUid=nextUid;
+  const previousSource=activeSource;
+  authEpoch++;const token=authEpoch;
+  clearTimeout(saveT);guestWriteEpoch++;
+  cloudLoading=false;cloudSaving=false;cloudKnown=false;cloudExists=false;
+  const guestSaved=previousSource!=="guest"||persistGuestAssessment();
+  currentUser=user;
+  if(!user){
+    restoreGuestAssessment();setCloudStatus("");renderAccountControls();return;
+  }
+  if(previousSource==="account")restoreGuestAssessment();
+  activeSource="guest";
+  renderAccountControls();
+  void loadAccountAssessment(user,token,guestSaved);
+});
