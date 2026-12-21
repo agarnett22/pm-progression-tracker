@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Reflect on your product management skills with 112 statements, evidence notes and development objectives aligned to SFIA 9.">
+<title>PM Progression Checker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="./styles.css"></head><body>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="eyebrow">Product career framework · aligned to SFIA 9</div>
+      <h1>PM Progression Checker</h1>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btnExample" type="button">Load example answers</button>
+      <button class="btn" id="btnCopy" type="button">Copy summary for 1:1</button>
+      <button class="btn" id="btnReset" type="button">Reset answers</button>
+    </div>
+  </header>
+
+  <div class="banner" id="exampleBanner" hidden>You're looking at example answers. Select Reset answers to start your own assessment.</div>
+
+  <section class="summary" aria-label="Your self-assessment">
+    <div class="verdict">
+      <div class="eyebrow">Your self-assessment</div>
+      <h2 id="verdictTitle">Start ticking what you can evidence</h2>
+      <p id="verdictText">Tick the statements you consistently demonstrate in your work. Your indicative level appears here.</p>
+      <p class="next" id="verdictNext"></p>
+      <div class="stats">
+        <span><b id="stTicked">0</b>of 112 ticked</span>
+        <span><b id="stEv">0</b>with evidence</span>
+        <span><b id="stObj">0</b>objectives</span>
+      </div>
+    </div>
+    <div class="meters" id="meters"></div>
+  </section>
+
+  <div class="layout">
+    <nav class="map" aria-label="Competencies">
+      <button class="planlink" id="planLink" type="button"><span>◎ Development plan</span><span class="pill" id="planCount">0</span></button>
+      <div class="maphead"><span class="t">Competency</span><span>APM</span><span>PM</span><span>SPM</span><span>LPM</span></div>
+      <div id="mapRows"></div>
+      <div class="maplegend"><span><i class="cell"></i>0 of 2</span><span><i class="cell c1"></i>1 of 2</span><span><i class="cell c2"></i>2 of 2 ticked</span></div>
+    </nav>
+    <main class="panel" id="panel"></main>
+  </div>
+
+  <details class="key" id="sfiaKey"><summary>How this maps to SFIA 9</summary>
+    <p>SFIA (Skills Framework for the Information Age) describes skills at seven levels of responsibility. Each PM level here maps to one SFIA level: Associate PM to 3 (Apply), Product Manager to 4 (Enable), Senior PM to 5 (Ensure, advise) and Lead / Principal PM to 6 (Initiate, influence). An entry-level Associate PM may sit at SFIA 2 (Assist). Each statement shows its nearest SFIA skill and level. Where no SFIA skill fits at that level, it shows the SFIA generic attribute it draws on instead, in grey.</p>
+    <div class="kgrid" id="keyGrid"></div>
+    <p>Mappings are indicative and meant to guide conversations. Check them against your organisation's own SFIA profiles. Source: <a href="https://sfia-online.org/en/sfia-9" target="_blank" rel="noopener">SFIA 9, SFIA Foundation</a>.</p>
+  </details>
+
+  <footer>A draft framework for reflection and 1:1 conversations, not a promotion decision. An indicative level needs at least 80% of that level's statements and of every level below it. Every competency has two statements per level, so each one carries the same weight. Answers and evidence are saved in this browser only.</footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="./script.js"></script>
+
+</body></html>
